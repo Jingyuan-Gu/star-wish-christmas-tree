@@ -209,9 +209,9 @@ header{z-index:3}
 <dialog id="help">
 <button class="close" aria-label="关闭">×</button>
 <h2>用手势点亮星光</h2>
-<dl><dt>张掌稍停</dt><dd>散开后移掌旋转</dd><dt>握拳稍停</dt><dd>收起照片或聚成树</dd><dt>移动食指</dt><dd>旋转圣诞树或星云</dd><dt>捏合再松开</dt><dd>随机拆一份礼物</dd></dl>
-<p>让一只手完整入镜，拇指与食指捏合片刻，分开即可拆礼物。想再拆一份，就再捏合、松开一次。</p>
-<p>食指左右移动可转动圣诞树。五指张开，停留约半秒，星光就会散开。保持张掌，向任意方向移动手掌即可转动星云，也可以用食指或拖动。点击礼物盒也能拆礼物，滚轮或双指可以缩放。点击空白处切换形态，双击或按 R 键回正。</p>
+<dl><dt>张掌稍停</dt><dd>散开后移掌旋转</dd><dt>握拳稍停</dt><dd>收起照片或聚成树</dd><dt>移动食指</dt><dd>旋转圣诞树或星云</dd><dt>食指画圈</dt><dd>下一场雪</dd><dt>捏合再松开</dt><dd>随机拆一份礼物</dd></dl>
+<p>让一只手完整入镜，伸出食指画一个大圈，顺时针、逆时针都能唤来一场雪。也可以用鼠标或手指在屏幕上画圈，或按 S 键。</p>
+<p>食指左右移动可转动圣诞树。五指张开，停留约半秒，星光就会散开。保持张掌，向任意方向移动手掌即可转动星云，也可以用食指或拖动。拇指与食指捏合再松开，或点礼物盒拆礼物。滚轮或双指可以缩放。点击空白处切换形态，双击或按 R 键回正。</p>
 <p>摄像头画面只在本机处理。点击“添加照片”装好礼物，还可以复制这棵树的专属链接。</p>
 <button id="replay">重看圣诞来信</button><button class="accent">知道了</button>
 
@@ -929,6 +929,51 @@ function atmosphere(){
  }
  c.restore()
 }
+// A short flurry above the existing quiet background snow.
+let flurryStart=-Infinity;
+const powder=sprite(48,g=>{
+ radial(g,0,0,24,['#ffffff','#f1fbffff','#cce8ff52','#b2dcff00'])
+});
+const crystalFlake=sprite(96,g=>{
+ radial(g,0,0,48,['#eefaffb3','#c7e4ff45','#b6e2ff00']);
+ g.lineCap='round';g.strokeStyle='#f6fcff';g.lineWidth=3.4;
+ for(let i=0;i<6;i++){
+  g.rotate(PI/3);g.beginPath();g.moveTo(0,0);g.lineTo(0,-39);
+  for(const side of [-1,1])for(const v of [15,25]){
+   g.moveTo(0,-v);g.lineTo(side*(v===15?9:7),-v-8)
+  }
+  g.moveTo(0,-12);g.lineTo(10.4,-6);g.stroke()
+ }
+});
+function letItSnow(now){
+ if(now-flurryStart<8000||scene!=='tree'||viewer.open||album.open||help.open)return;
+ flurryStart=now;
+ toast('❄  下雪啦')
+}
+function drawFlurry(now){
+ const t=(now-flurryStart)/1000;
+ if(t<0||t>=8)return;
+ const strength=clamp(t/.62)*clamp((8-t)/2.4);
+ const clock=motion?t:0;
+ const count=Math.round(clamp(W*H/1390,270,fast?540:1000));
+ c.save();
+ for(let i=0;i<count;i++){
+  const f=flakes[i%flakes.length],depth=(f.size+.618*i)%1,phase=f.p+i*2.39;
+  const near=i%27===0;
+  const k=near?.85+.15*depth:depth;
+  const speed=.081+.2*k;
+  const x=((f.x+.383*i+clock*.028+(.012+.028*k)*sin(clock*1.52+phase)+.018*sin(clock*.9))%1+1)%1;
+  const y=(f.y+.217*i+clock*speed+.008*sin(phase+clock*2))%1;
+  const size=(near?17+17*depth:3+10*k*k)*(small?.78:1);
+  const px=x*(W+48)-24,py=y*(H+48)-24;
+  c.globalAlpha=strength*(.36+.52*k)*(.86+.14*cos(phase+clock*2));
+  if(near){
+   c.save();c.translate(px,py);c.rotate(phase+clock*(depth-.5)*2);
+   c.drawImage(crystalFlake,-size/2,-size/2,size,size);c.restore()
+  }else c.drawImage(powder,px-size/2,py-size/2,size,size)
+ }
+ c.restore()
+}
 function snow(){
  for(let f of flakes){
  let x=(f.x*W+sin(time*.49+f.p)*19+time*5)%(W+24)-12,y=(f.y*H+time*(9+f.size*27))%(H+12)-6;
@@ -1086,8 +1131,8 @@ document.onfullscreenchange=()=>{let btn=$('#expand'),full=!!document.fullscreen
 function setZoom(z){targetZoom=clamp(z,.55,1.85)}
 function distance(){let [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y)}
 stage.onpointerdown=e=>{
- stage.setPointerCapture(e.pointerId);pointers.set(e.pointerId,e);vx=vy=0;
- if(pointers.size===1){dragged=false;startX=e.x;startY=e.y}
+ dragTrace.length=0;fingerTrace.length=0;stage.setPointerCapture(e.pointerId);pointers.set(e.pointerId,e);vx=vy=0;
+ if(pointers.size===1){dragged=false;startX=e.x;startY=e.y;traceCircle(dragTrace,e.x/min(W,H),e.y/min(W,H),performance.now())}
  else{pinchDist=distance();dragged=true}
 };
 stage.onpointermove=e=>{
@@ -1095,8 +1140,10 @@ stage.onpointermove=e=>{
  if(pointers.size>1){let d=distance();if(pinchDist>0)setZoom(targetZoom*d/pinchDist);pinchDist=d;return}
  if(Math.hypot(e.x-startX,e.y-startY)>5)dragged=true;
  if(dragged){
+ const loop=traceCircle(dragTrace,e.x/min(W,H),e.y/min(W,H),performance.now());
  const speed=3.7/max(240,S);
- const dx=(e.x-prev.x)*speed,dy=(e.y-prev.y)*speed;steer(dx,dy);vx=clamp(dx,-.056,.056);vy=scatter?clamp(dy,-.056,.056):0
+ const dx=(e.x-prev.x)*speed,dy=(e.y-prev.y)*speed;steer(dx,dy);vx=clamp(dx,-.056,.056);vy=scatter?clamp(dy,-.056,.056):0;
+ if(loop)vx=vy=0
  }
 };
 stage.onpointerup=e=>{
@@ -1110,6 +1157,7 @@ function reset(){targetZoom=1;vx=vy=0;toggle(false);treeYaw=0;rotation=[1,0,0,0]
 document.onkeydown=e=>{
  if(scene!=="tree"||help.open||album.open||viewer.open||!$("#songMenu").hidden)return;
  if(e.code==='KeyR')reset();
+ if(e.code==='KeyS'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey)letItSnow(performance.now());
  if(e.key==='ArrowLeft')steer(-.19,0);if(e.key==='ArrowRight')steer(.19,0);
  if(e.key==='ArrowUp')steer(0,-.19);if(e.key==='ArrowDown')steer(0,.19);
  if(e.key==='+'||e.key==='=')setZoom(targetZoom+.1);if(e.key==='-')setZoom(targetZoom-.1);
@@ -1336,8 +1384,49 @@ function classify(l,ratio=1,pinching=false,holdingPalm=false){
     (d(8,20)>.99*palm||d(4,5)>.56*palm))return 'open';
  return 'neutral'
 }
+// Input coordinates have the same scale along both axes, in units of short-side length.
+const fingerTrace=[],dragTrace=[];
+function traceCircle(path,x,y,now){
+ const last=path.at(-1);
+ if(last){
+  const step=Math.hypot(x-last.x,y-last.y);
+  if(now-last.t>290||step>.29)path.length=0;
+  else if(step<.012||now-last.t<15)return false
+ }
+ path.push({x,y,t:now});
+ while(path.length>100||now-path[0].t>2600)path.shift();
+ // Scan recent suffixes so an approach stroke doesn't count as part of the loop.
+ let left=x,right=x,top=y,bottom=y;
+ for(let i=path.length-2;i>=0;i--){
+  const p=path[i];
+  left=Math.min(left,p.x);right=Math.max(right,p.x);
+  top=Math.min(top,p.y);bottom=Math.max(bottom,p.y);
+  if(path.length-i<9||now-p.t<280)continue;
+  const w=right-left,h=bottom-top;
+  if(Math.min(w,h)<.115||Math.min(w,h)<.52*Math.max(w,h))continue;
+  if(Math.hypot(p.x-x,p.y-y)>.18*(w+h))continue;
+  let turn=0,total=0,previous,valid=true;
+  for(let j=i;j<path.length;j++){
+   const u=(2*path[j].x-left-right)/w,v=(2*path[j].y-top-bottom)/h;
+   const r=Math.hypot(u,v);
+   if(r<.46||r>1.36){valid=false;break}
+   const theta=Math.atan2(v,u);
+   if(j>i){
+    const delta=Math.atan2(Math.sin(theta-previous),Math.cos(theta-previous));
+    if(Math.abs(delta)>1.55){valid=false;break}
+    turn+=delta;total+=Math.abs(delta)
+   }
+   previous=theta
+  }
+  if(valid&&Math.abs(turn)>5.53&&Math.abs(turn)>.82*total){
+   path.length=0;letItSnow(now);return true
+  }
+ }
+ return false
+}
 let anchor=null,frames=0,lastSample=-Infinity;
 function clearGesture(){
+ fingerTrace.length=0;
  candidate=stable='';armed=false;anchor=null;frames=0;lastSample=-Infinity
 }
 function followHand(l,now,key){
@@ -1363,6 +1452,9 @@ function interpret(l,now){
  lastSample=now;
  const ratio=video.videoWidth/video.videoHeight||1;
  const key=l?classify(l,ratio,armed||stable==='pinch',scatter&&stable==='open'):'none';
+ if(key==='point'&&!viewer.open&&!armed&&!pointers.size){
+  traceCircle(fingerTrace,(1-l[8].x)*max(ratio,1),l[8].y*max(1/ratio,1),now)
+ }else if(key!=='neutral'||viewer.open||armed||stable!=='point')fingerTrace.length=0;
  if(key==='none'){armed=false;anchor=null}
  if(key!==candidate){candidate=key;since=now;frames=0}
  frames++;
@@ -1657,9 +1749,9 @@ $('#openLetter').onclick=openLetter;
 $('#letter').oncancel=e=>{e.preventDefault();closeLetter()};
 $('#closeLetter').onclick=closeLetter;
 $('#skip').onclick=goTree;
-$('#replay').onclick=()=>{help.close();stopCamera();reset();spread=0;zoom=1;setScene('mail')};
+$('#replay').onclick=()=>{flurryStart=-Infinity;help.close();stopCamera();reset();spread=0;zoom=1;setScene('mail')};
 function drawScene(now){
- if(scene==='tree'){tree();snow();title();return}
+ if(scene==='tree'){tree();snow();drawFlurry(now);title();return}
  if(scene==='ride'){
  const t=(now-started)/1000;
  if(t<4.8)flight(t/4.8);

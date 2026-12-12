@@ -3,16 +3,16 @@ import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
 const html=readFileSync(new URL('./tree.html',import.meta.url),'utf8');
 const section=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
-const source=section('function classify(','function stopCamera()');
+const source='let flurryStart=-Infinity;'+section('function letItSnow(', 'function drawFlurry(')+section('function classify(','function stopCamera()');
 assert.ok(source.length>2000);
 const env={
  Math, max:Math.max, min:Math.min, clamp:(x,a,b)=>Math.max(a,Math.min(b,x)),
  video:{videoWidth:640,videoHeight:480},scene:'tree',statusText:{},help:{},album:{},viewer:{open:false,close(){this.open=false}},
  photos:[1,2], scatter:false, candidate:'',stable:'', armed:false,since:0,openingGift:false,activeBox:0,
- vx:0,vy:0,randomInt:()=>2,
+ pointers:new Map(),toast:()=>snowfalls++,vx:0,vy:0,randomInt:()=>2,
  toggle(on){env.scatter=on;switches.push(on)},steer(x,y){turns.push([x,y])},unwrap(){opens++;env.viewer.open=true}
 };
-let switches=[],turns=[],opens=0,time=0;
+let snowfalls=0,switches=[],turns=[],opens=0,time=0;
 runInNewContext(source,env);
 // Local coordinates in units of palm length. Rotate and mirror the whole hand.
 function hand(name,dx=0,dy=0,angle=0,mirror=1){
@@ -57,3 +57,23 @@ show('fist',8);assert.equal(env.viewer.open,false);
 show('open',3,0,0,225);assert.equal(env.scatter,false);
 show('open',2,0,0,400);assert.equal(env.scatter,false);
 console.log('Passed pose, orientation, short and partial spreads, palm control, jitter, re-entry, pinch, fist and slow-frame checks.');
+
+function loop({direction=1,n=20,r=.112,span=1,key='point',gap=false}={}){
+ for(let i=0;i<=n;i++){
+  const theta=direction*2*Math.PI*span*i/n;
+  show(gap&&i===n/2?null:key,1,r*.75*Math.cos(theta)+.003*Math.sin(9*i),r*Math.sin(theta))
+ }
+}
+assert.equal(snowfalls,0);
+for(let i=0;i<48;i++)show('point',1,.14*Math.sin(i*.4),.004*Math.cos(i*.4));
+loop({r:.024});show(null,4);loop({span:.5});show(null,4);loop({gap:true});
+assert.equal(snowfalls,0);
+show(null,4);loop();assert.equal(snowfalls,1);
+loop();assert.equal(snowfalls,1); // do not stack snow storms
+time+=8100;loop({key:'open'});assert.equal(snowfalls,1);assert.ok(env.scatter);
+show('point',4);loop({n:12,direction:-1});
+assert.equal(snowfalls,2);assert.ok(env.scatter);assert.equal(opens,2);
+time+=8100;env.viewer.open=true;loop();env.viewer.open=false;
+env.help.open=true;loop();env.help.open=false;assert.equal(snowfalls,2);
+loop({n:32});assert.equal(snowfalls,3);
+console.log('Passed clockwise and counterclockwise circles, arcs, jitter, interrupted gestures, cooldown, dialogs and palm motion.');
