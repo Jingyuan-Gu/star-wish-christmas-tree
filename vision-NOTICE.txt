@@ -1,0 +1,4 @@
+TensorFlow Lite WASM runtime from @tensorflow/tfjs-tflite 0.0.1-alpha.10
+Google MediaPipe hand detection and landmark models, float16, version 1
+https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+Copyright Google LLC. Distributed under Apache License 2.0.

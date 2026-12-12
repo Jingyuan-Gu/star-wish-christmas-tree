@@ -1,0 +1,13 @@
+{
+  "name": "star-wish-christmas-tree",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "星愿圣诞树 · A gesture-controlled Christmas tree with a music box and encrypted photo gifts",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node check-gestures.mjs && node check-sharing.mjs",
+    "build": "node build.mjs"
+  }
+}
