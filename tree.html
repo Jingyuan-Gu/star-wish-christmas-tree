@@ -225,8 +225,8 @@ header{z-index:3}
 <dialog id="help">
 <button class="close" aria-label="关闭">×</button>
 <h2>用手势点亮星光</h2>
-<dl><dt>张掌稍停</dt><dd>散开后移掌旋转</dd><dt>握拳稍停</dt><dd>收起照片或聚成树</dd><dt>移动食指</dt><dd>旋转圣诞树或星云</dd><dt>食指画圈</dt><dd>下一场雪</dd><dt>捏合再松开</dt><dd>随机拆一份礼物</dd></dl>
-<p>让一只手完整入镜，伸出食指画一个大圈，顺时针、逆时针都能唤来一场雪。也可以用鼠标或手指在屏幕上画圈，或按 S 键。</p>
+<dl><dt>张掌稍停</dt><dd>散开后移掌旋转</dd><dt>握拳稍停</dt><dd>收起照片或聚成树</dd><dt>移动食指</dt><dd>旋转圣诞树或星云</dd><dt>双指左右晃动</dt><dd>下一场雪</dd><dt>捏合再松开</dt><dd>随机拆一份礼物</dd></dl>
+<p>让一只手完整入镜，伸出食指和中指，比个 V，左右轻晃一个来回就会下雪。也可以用鼠标或手指在屏幕上画圈，或按 S 键。</p>
 <p>食指左右移动可转动圣诞树。五指张开，停留约半秒，星光就会散开。保持张掌，向任意方向移动手掌即可转动星云，也可以用食指或拖动。拇指与食指捏合再松开，或点礼物盒拆礼物。滚轮或双指可以缩放。点击空白处切换形态，双击或按 R 键回正。</p>
 <p>点操作栏右侧的双箭头收起按钮和提示，点右下角的星星展开。</p>
 <p>摄像头画面只在本机处理。点击“添加照片”装好礼物，还可以复制这棵树的专属链接。</p>
@@ -639,7 +639,6 @@ const crystalFlake=sprite(96,g=>{
 function letItSnow(now){
  if(now-flurryStart<8000||scene!=='tree'||viewer.open||album.open||help.open)return;
  flurryStart=now;
- toast('❄  下雪啦')
 }
 function drawFlurry(now){
  const t=(now-flurryStart)/1000;
@@ -827,7 +826,7 @@ document.onfullscreenchange=()=>{let btn=$('#expand'),full=!!document.fullscreen
 function setZoom(z){targetZoom=clamp(z,.55,1.85)}
 function distance(){let [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y)}
 stage.onpointerdown=e=>{
- dragTrace.length=0;fingerTrace.length=0;stage.setPointerCapture(e.pointerId);pointers.set(e.pointerId,e);vx=vy=0;
+ dragTrace.length=0;waveTrace.length=0;stage.setPointerCapture(e.pointerId);pointers.set(e.pointerId,e);vx=vy=0;
  if(pointers.size===1){dragged=false;startX=e.x;startY=e.y;traceCircle(dragTrace,e.x/min(W,H),e.y/min(W,H),performance.now())}
  else{pinchDist=distance();dragged=true}
 };
@@ -1071,7 +1070,8 @@ function classify(l,ratio=1,pinching=false,holdingPalm=false){
  const count=fingers.filter(f=>f.relaxed).length;
  const gap=d(4,8)/palm;
  if(gap<(pinching?.44:.255)&&(count>=1||d(0,8)>1.19*palm))return 'pinch';
- const index=fingers[0];
+ const [index,middle]=fingers;
+ if(count===2&&index.relaxed&&middle.relaxed&&(index.long||middle.long))return 'wave';
  if(index.relaxed&&count<=2)return 'point';
  if(fingers.every(f=>f.curled))return 'fist';
  // Enter on a deliberate spread. Once in the cloud, the fingers may relax.
@@ -1081,7 +1081,7 @@ function classify(l,ratio=1,pinching=false,holdingPalm=false){
  return 'neutral'
 }
 // Input coordinates have the same scale along both axes, in units of short-side length.
-const fingerTrace=[],dragTrace=[];
+const dragTrace=[];
 function traceCircle(path,x,y,now){
  const last=path.at(-1);
  if(last){
@@ -1120,9 +1120,35 @@ function traceCircle(path,x,y,now){
  }
  return false
 }
+// Include the first V frames so even a quick wrist flick registers.
+const waveTrace=[];
+function traceWave(l,ratio,now){
+ const d=(a,b)=>Math.hypot((l[a].x-l[b].x)*ratio,l[a].y-l[b].y);
+ const palm=max(d(0,9),d(5,17));
+ const x=(l[8].x+l[12].x)*.5*ratio;
+ const last=waveTrace.at(-1);
+ if(last&&(now-last.t>280||Math.abs(x-last.x)>max(.24,1.6*palm)))waveTrace.length=0;
+ waveTrace.push({x,t:now});
+ while(now-waveTrace[0].t>1250)waveTrace.shift();
+ if(waveTrace.length<4)return;
+ // Look for a horizontal reversal in either direction. Scale travel with the
+ // hand, and require a second sample near the turn to reject tracking spikes.
+ const travel=clamp(.30*palm,.028,.088);
+ let low=waveTrace[0].x,high=low;
+ for(let i=1;i<waveTrace.length-1;i++){
+  const tip=waveTrace[i].x;
+  const before=waveTrace[i-1].x,after=waveTrace[i+1].x;
+  if((tip-max(low,x)>=travel&&max(before,after)>max(low,x)+.32*travel)||
+     (min(high,x)-tip>=travel&&min(before,after)<min(high,x)-.32*travel)){
+   waveTrace.length=0;
+   letItSnow(now);return
+  }
+  low=min(low,tip);high=max(high,tip)
+ }
+}
 let anchor=null,frames=0,lastSample=-Infinity;
 function clearGesture(){
- fingerTrace.length=0;
+ waveTrace.length=0;
  candidate=stable='';armed=false;anchor=null;frames=0;lastSample=-Infinity
 }
 function followHand(l,now,key){
@@ -1148,16 +1174,16 @@ function interpret(l,now){
  lastSample=now;
  const ratio=video.videoWidth/video.videoHeight||1;
  const key=l?classify(l,ratio,armed||stable==='pinch',scatter&&stable==='open'):'none';
- if(key==='point'&&!viewer.open&&!armed&&!pointers.size){
-  traceCircle(fingerTrace,(1-l[8].x)*max(ratio,1),l[8].y*max(1/ratio,1),now)
- }else if(key!=='neutral'||viewer.open||armed||stable!=='point')fingerTrace.length=0;
+ if(viewer.open||armed||pointers.size||now-flurryStart<8000)waveTrace.length=0;
+ else if(key==='wave')traceWave(l,ratio,now);
+ else if(waveTrace.length&&((key!=='point'&&key!=='neutral')||now-waveTrace.at(-1).t>160))waveTrace.length=0;
  if(key==='none'){armed=false;anchor=null}
  if(key!==candidate){candidate=key;since=now;frames=0}
  frames++;
  if(key!==stable){
   anchor=null;
   const switching=!armed&&!viewer.open&&((key==='open'&&!scatter)||(key==='fist'&&scatter));
-  const hold=switching?360:key==='fist'?260:key==='pinch'?110:key==='point'?60:105;
+  const hold=switching?360:key==='fist'?260:key==='pinch'?110:(key==='point'||key==='wave')?60:105;
   if(now-since<hold||frames<(switching?4:2))return;
   stable=key;
   if(armed&&key!=='pinch'){
@@ -1175,7 +1201,7 @@ function interpret(l,now){
   if(key==='fist'){if(viewer.open)viewer.close();else if(scatter)toggle(false)}
   if(key==='open'&&!viewer.open&&!scatter)toggle(true)
  }
- const label={none:'请举起一只手',open:scatter?'移动手掌旋转':'手掌张开',fist:'握拳',point:scatter?'食指 · 自由旋转':'食指 · 左右旋转',pinch:armed?'松开拆礼物':'请先添加照片',neutral:'已识别到手'}[key];
+ const label={none:'请举起一只手',open:scatter?'移动手掌旋转':'手掌张开',fist:'握拳',wave:now-flurryStart<8000?'正在下雪':'左右晃动下雪',point:scatter?'食指 · 自由旋转':'食指 · 左右旋转',pinch:armed?'松开拆礼物':'请先添加照片',neutral:'已识别到手'}[key];
  const message=viewer.open?'握拳收起礼物':label;
  if(statusText.textContent!==message)statusText.textContent=message;
  if(!viewer.open&&(key==='point'||(scatter&&key==='open')))followHand(l,now,key);
@@ -1217,7 +1243,7 @@ async function startCamera(){
 gesture.onclick=()=>enabled?stopCamera():startCamera();
 $('#preview .close').onclick=stopCamera;window.addEventListener('pagehide',stopCamera);
 const album=$('#album'),slot=$('#thumbnails'),msg=$('#albumMessage');
-const online=!packaged&&/^https?:$/.test(location.protocol);
+const online=!packaged&&window.isSecureContext&&/^https?:$/.test(location.protocol);
 const receiving=online&&location.hash.startsWith('#tree=');
 let busy=false,loaded=false,shareAddress='',sharedError=false;
 if(online)window.addEventListener('hashchange',()=>location.reload());
@@ -1270,8 +1296,27 @@ async function unsealTree(bytes,hexKey){
  if(!Array.isArray(images)||!images.length||images.length>12||!images.every(s=>typeof s==='string'&&s.length<600000&&/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+=*$/.test(s)))throw Error();
  return images
 }
+// Fit the binary upload budget even for twelve high-resolution gifts.
+function shareImages(images){
+ const originals=images.map(p=>p.src);
+ if(originals.reduce((sum,s)=>sum+s.length,0)<=3900000)return originals;
+ const budget=Math.floor(3900000/images.length);
+ return images.map(im=>{
+  if(im.src.length<=budget)return im.src;
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  for(const edge of [1080,900,720,540,400]){
+   const scale=min(1,edge/max(im.naturalWidth,im.naturalHeight));
+   canvas.width=max(1,Math.round(im.naturalWidth*scale));
+   canvas.height=max(1,Math.round(im.naturalHeight*scale));
+   ctx.drawImage(im,0,0,canvas.width,canvas.height);
+   const result=canvas.toDataURL('image/jpeg',.79);
+   if(result.startsWith('data:image/jpeg;base64,')&&result.length<=budget)return result
+  }
+  throw Error('photo too large')
+ })
+}
 async function createSnapshot(){
- const sealed=await sealTree(photos.map(p=>p.src));
+ const sealed=await sealTree(shareImages(photos));
  const result=await fetch('/api/trees',{method:'POST',headers:{'X-Star-Tree':'snapshot-v1','Content-Type':'application/octet-stream'},body:sealed.bytes});
  if(!result.ok)throw Error();
  const {id}=await result.json();if(!/^[0-9a-f-]{36}$/.test(id))throw Error();
@@ -1333,7 +1378,7 @@ async function loadTree(){
  const res=await fetch('/api/trees?id='+match[1],{cache:'no-store'});
  if(!res.ok)throw Error();
  const sources=await unsealTree(new Uint8Array(await res.arrayBuffer()),match[2]);
- photos.push(...await Promise.all(sources.map(decode)));shareAddress=location.href;
+ photos.push(...await Promise.all(sources.map(decode)));shareAddress=location.origin+'/' + location.hash;
  $('#loadNote').hidden=true
  }catch{sharedError=true;$('#loadNote').textContent='未能打开礼物，请检查链接或点此重试'}
  }else{

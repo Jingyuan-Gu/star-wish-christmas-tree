@@ -3,16 +3,19 @@ import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
 const html=readFileSync(new URL('./tree.html',import.meta.url),'utf8');
 const section=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
-const source='let flurryStart=-Infinity;'+section('function letItSnow(', 'function drawFlurry(')+section('function classify(','function stopCamera()');
+const source=section('function letItSnow(', 'function drawFlurry(')+section('function classify(','function stopCamera()');
 assert.ok(source.length>2000);
 const env={
  Math, max:Math.max, min:Math.min, clamp:(x,a,b)=>Math.max(a,Math.min(b,x)),
  video:{videoWidth:640,videoHeight:480},scene:'tree',statusText:{},help:{},album:{},viewer:{open:false,close(){this.open=false}},
  photos:[1,2], scatter:false, candidate:'',stable:'', armed:false,since:0,openingGift:false,activeBox:0,
- pointers:new Map(),toast:()=>snowfalls++,vx:0,vy:0,randomInt:()=>2,
+ // Count starts of the animation even when there is no notification.
+ get flurryStart(){return lastSnow},
+ set flurryStart(now){lastSnow=now;snowfalls++},
+ pointers:new Map(),toast:message=>assert.fail('Unexpected toast: '+message),vx:0,vy:0,randomInt:()=>2,
  toggle(on){env.scatter=on;switches.push(on)},steer(x,y){turns.push([x,y])},unwrap(){opens++;env.viewer.open=true}
 };
-let snowfalls=0,switches=[],turns=[],opens=0,time=0;
+let lastSnow=-Infinity,snowfalls=0,switches=[],turns=[],opens=0,time=0;
 runInNewContext(source,env);
 // Local coordinates in units of palm length. Rotate and mirror the whole hand.
 function hand(name,dx=0,dy=0,angle=0,mirror=1){
@@ -33,7 +36,8 @@ function hand(name,dx=0,dy=0,angle=0,mirror=1){
 }
 for(const rot of [0,.6,-1,1.57,2.2,3.14])for(const m of [1,-1]){
  for(const name of ['point','open','fist','pinch'])assert.equal(env.classify(hand(name,0,0,rot,m),4/3),name);
- for(const name of ['two','three','joined'])assert.notEqual(env.classify(hand(name,0,0,rot,m),4/3),'open');
+ assert.equal(env.classify(hand('two',0,0,rot,m),4/3),'wave');
+ for(const name of ['three','joined'])assert.notEqual(env.classify(hand(name,0,0,rot,m),4/3),'open');
 }
 function show(key,n=1,x=0,y=0,interval=70){
  for(let i=0;i<n;i++)env.interpret(key?hand(key,x,y):null,time+=interval)
@@ -58,22 +62,61 @@ show('open',3,0,0,225);assert.equal(env.scatter,false);
 show('open',2,0,0,400);assert.equal(env.scatter,false);
 console.log('Passed pose, orientation, short and partial spreads, palm control, jitter, re-entry, pinch, fist and slow-frame checks.');
 
-function loop({direction=1,n=20,r=.112,span=1,key='point',gap=false}={}){
- for(let i=0;i<=n;i++){
-  const theta=direction*2*Math.PI*span*i/n;
-  show(gap&&i===n/2?null:key,1,r*.75*Math.cos(theta)+.003*Math.sin(9*i),r*Math.sin(theta))
- }
+function wave(direction=1,interval=70,key='two'){
+ for(const x of [0,.023,.052,.033,.004])show(key,1,x*direction,0,interval)
 }
 assert.equal(snowfalls,0);
-for(let i=0;i<48;i++)show('point',1,.14*Math.sin(i*.4),.004*Math.cos(i*.4));
-loop({r:.024});show(null,4);loop({span:.5});show(null,4);loop({gap:true});
+turns=[];
+show('two',10);
+assert.equal(env.statusText.textContent,'左右晃动下雪');
+for(let i=0;i<40;i++)show('two',1,.006*Math.sin(i),.08*Math.cos(i));
+show(null);for(let i=0;i<10;i++)show('two',1,i*.015);
+show(null);show('two',5);show('two',1,.09);show('two',5);
+assert.equal(turns.length,0);
+for(const gap of [null,'fist','pinch','open']){
+ show(null);show('two',3);show('two',1,.045);show(gap);show('two',1,.047);show('two',4)
+}
+show(null);show('two',3);show('two',1,.05);show('two',1,.056,0,350);show('two',3);
+show(null);wave(1,70,'point');
+for(let i=0;i<=24;i++)show('point',1,.09*Math.cos(i*Math.PI/12),.12*Math.sin(i*Math.PI/12));
 assert.equal(snowfalls,0);
-show(null,4);loop();assert.equal(snowfalls,1);
-loop();assert.equal(snowfalls,1); // do not stack snow storms
-time+=8100;loop({key:'open'});assert.equal(snowfalls,1);assert.ok(env.scatter);
-show('point',4);loop({n:12,direction:-1});
-assert.equal(snowfalls,2);assert.ok(env.scatter);assert.equal(opens,2);
-time+=8100;env.viewer.open=true;loop();env.viewer.open=false;
-env.help.open=true;loop();env.help.open=false;assert.equal(snowfalls,2);
-loop({n:32});assert.equal(snowfalls,3);
-console.log('Passed clockwise and counterclockwise circles, arcs, jitter, interrupted gestures, cooldown, dialogs and palm motion.');
+wave();assert.equal(snowfalls,1);assert.equal(env.scatter,false);
+assert.equal(env.statusText.textContent,'正在下雪');
+wave(-1);assert.equal(snowfalls,1);
+time+=8100;wave(-1,180);assert.equal(snowfalls,2);
+time+=8100;show('open',8);wave(1,70,'open');assert.equal(snowfalls,2);
+assert.ok(env.scatter);turns=[];
+wave(-1);assert.equal(snowfalls,3);assert.ok(env.scatter);
+assert.equal(turns.length,0);assert.equal(opens,2);
+time+=8100;
+for(const dialog of [env.viewer,env.album,env.help]){
+ dialog.open=true;wave();dialog.open=false
+}
+env.pointers.set(1,{});wave();env.pointers.clear();
+env.openingGift=true;wave();env.openingGift=false;
+assert.equal(snowfalls,3);
+show('two',2);show('two',1,.04);show('point',1,.045);show('two',1,.052);show('two',1,0);
+assert.equal(snowfalls,4);
+for(const ratio of [.75,4/3,16/9]){
+ env.video.videoWidth=480*ratio;
+ for(const mirror of [-1,1])for(const scale of [.65,1.55]){
+  time+=8100;
+  const before=snowfalls;
+  for(const x of [0,.035,.07,.041,0]){
+   const pts=hand('two',x,0,.36,mirror).map(p=>({x:.5+(p.x-.5)*scale*4/3/ratio,y:.55+(p.y-.55)*scale}));
+   env.interpret(pts,time+=80)
+  }
+  assert.equal(snowfalls,before+1)
+ }
+}
+// Touch and mouse continue to use circles independently of camera poses.
+for(const sign of [1,-1]){
+ time+=8100;
+ const before=snowfalls,path=[];
+ for(let i=0;i<=24;i++){
+  const a=sign*i*Math.PI/12;
+  env.traceCircle(path,.5+.12*Math.cos(a),.5+.12*Math.sin(a),time+=40)
+ }
+ assert.equal(snowfalls,before+1)
+}
+console.log('Passed two-finger waves, direction, hand size, frame rate, pose isolation, interruptions, cooldown, dialogs and pointer circles.');

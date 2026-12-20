@@ -1,8 +1,7 @@
 // Immutable, unlisted snapshots. The server never receives the decryption key.
 const headers={'cache-control':'no-store, private','x-content-type-options':'nosniff','cross-origin-resource-policy':'same-origin'}
-const limit=7300000
 function fail(status){return new Response(null,{status,headers})}
-export async function saveTree(bucket,req){
+export async function saveTree(bucket,req,limit=7300000){
  if(req.headers.get('X-Star-Tree')!=='snapshot-v1'||req.headers.get('content-type')!=='application/octet-stream'||req.headers.get('sec-fetch-site')==='cross-site')return fail(403)
  if(!req.body)return fail(400)
  if(Number(req.headers.get('content-length'))>limit)return fail(413)

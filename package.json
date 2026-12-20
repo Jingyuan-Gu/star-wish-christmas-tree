@@ -4,10 +4,16 @@
   "private": true,
   "type": "module",
   "description": "星愿圣诞树 · A gesture-controlled Christmas tree with a music box and encrypted photo gifts",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node check-gestures.mjs && node check-sharing.mjs",
-    "build": "node build.mjs"
+    "test": "node check-gestures.mjs && node check-sharing.mjs && node check-netlify.mjs",
+    "build": "node build.mjs",
+    "build:netlify": "node build-netlify.mjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "11.1.15"
   }
 }
